@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { 
   Bot, 
   X, 
@@ -52,33 +53,114 @@ export const ChatbotDrawer: React.FC = () => {
     isLoggedIn
   } = useApp();
 
+  const pathname = usePathname();
   const effectiveMode: ChatMode = isLoggedIn ? "customer" : "guest";
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [inputValue, setInputValue] = useState("");
   const [isTyping, setIsTyping] = useState(false);
   const [showMatrixModal, setShowMatrixModal] = useState(false);
+  const [orbPos, setOrbPos] = useState<{ x: number; y: number } | null>(null);
+  const [isDraggingOrb, setIsDraggingOrb] = useState(false);
+  const orbContainerRef = useRef<HTMLDivElement>(null);
+  const dragStateRef = useRef({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    originX: 0,
+    originY: 0,
+    width: 64,
+    height: 64,
+  });
   const sessionIdRef = useRef<string>("sess-" + Math.random().toString(36).substring(2, 9));
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Keep dragged orb within viewport on window resize
+  useEffect(() => {
+    const handleResize = () => {
+      setOrbPos((prev) => {
+        if (!prev) return prev;
+        const rect = orbContainerRef.current?.getBoundingClientRect();
+        const w = rect?.width || 64;
+        const h = rect?.height || 64;
+        return {
+          x: Math.min(Math.max(prev.x, 12), Math.max(12, window.innerWidth - w - 12)),
+          y: Math.min(Math.max(prev.y, 12), Math.max(12, window.innerHeight - h - 12)),
+        };
+      });
+    };
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+
+  const handleOrbPointerDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const rect = orbContainerRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragStateRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+  };
+
+  const handleOrbPointerMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const state = dragStateRef.current;
+    if (!state.active) return;
+    const dx = e.clientX - state.startX;
+    const dy = e.clientY - state.startY;
+    if (!state.moved && Math.hypot(dx, dy) < 6) return;
+    state.moved = true;
+    setIsDraggingOrb(true);
+    const maxX = Math.max(12, window.innerWidth - state.width - 12);
+    const maxY = Math.max(12, window.innerHeight - state.height - 12);
+    const nextX = Math.min(Math.max(state.originX + dx, 12), maxX);
+    const nextY = Math.min(Math.max(state.originY + dy, 12), maxY);
+    setOrbPos({ x: nextX, y: nextY });
+  };
+
+  const handleOrbPointerEnd = (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (!dragStateRef.current.active) return;
+    dragStateRef.current.active = false;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setIsDraggingOrb(false);
+  };
+
+  const handleOrbClick = () => {
+    if (dragStateRef.current.moved) {
+      dragStateRef.current.moved = false;
+      return;
+    }
+    setIsChatOpen(!isChatOpen);
+  };
+
   // Initialize welcome message based on active mode and language
   useEffect(() => {
-    const welcome = chatMode === "guest" 
+    const welcome = effectiveMode === "guest" 
       ? t.chatbot.guestWelcomeMsg 
       : t.chatbot.customerWelcomeMsg;
 
     setMessages([
       {
-        id: "msg-welcome-" + chatMode + "-" + language,
+        id: "msg-welcome-" + effectiveMode + "-" + language,
         sender: "assistant",
         content: welcome,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         language: language,
-        mode: chatMode,
+        mode: effectiveMode,
         isMockResponse: false,
       },
     ]);
-  }, [language, chatMode, t.chatbot.guestWelcomeMsg, t.chatbot.customerWelcomeMsg]);
+  }, [language, effectiveMode, t.chatbot.guestWelcomeMsg, t.chatbot.customerWelcomeMsg]);
 
   // Handle incoming query from external trigger
   useEffect(() => {
@@ -109,7 +191,7 @@ export const ChatbotDrawer: React.FC = () => {
     { key: "mySolar", text: t.chatbot.quickReplies.mySolar },
   ];
 
-  const activeQuickReplies = chatMode === "guest" ? guestQuickReplies : customerQuickReplies;
+  const activeQuickReplies = effectiveMode === "guest" ? guestQuickReplies : customerQuickReplies;
 
   const handleUserSend = async (textToSend?: string) => {
     const text = (textToSend || inputValue).trim();
@@ -121,7 +203,7 @@ export const ChatbotDrawer: React.FC = () => {
       content: text,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       language: language,
-      mode: chatMode,
+      mode: effectiveMode,
     };
 
     setMessages((prev) => [...prev, userMsg]);
@@ -144,7 +226,7 @@ export const ChatbotDrawer: React.FC = () => {
         content: data.reply,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         language: language,
-        mode: chatMode,
+        mode: effectiveMode,
         isMockResponse: data.is_mock,
         actionRequired: data.action_required as any,
         richCard: data.rich_card,
@@ -161,7 +243,7 @@ export const ChatbotDrawer: React.FC = () => {
         content: `⚠️ API Communication Error: Unable to connect to the EDL Care Assistant backend (http://127.0.0.1:8000). ${err.message || "Please ensure the FastAPI service is active."}`,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         language: language,
-        mode: chatMode,
+        mode: effectiveMode,
         isMockResponse: false,
       };
       setMessages((prev) => [...prev, errorMsg]);
@@ -172,7 +254,7 @@ export const ChatbotDrawer: React.FC = () => {
 
   const handleReset = () => {
     sessionIdRef.current = "sess-" + Math.random().toString(36).substring(2, 9);
-    const welcome = chatMode === "guest" 
+    const welcome = effectiveMode === "guest" 
       ? t.chatbot.guestWelcomeMsg 
       : t.chatbot.customerWelcomeMsg;
 
@@ -183,57 +265,90 @@ export const ChatbotDrawer: React.FC = () => {
         content: welcome,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
         language: language,
-        mode: chatMode,
+        mode: effectiveMode,
         isMockResponse: false,
       },
     ]);
   };
 
+  // Keep floating bot visible on sign-in and portal pages; hide on register & forgot-password
+  if (pathname === "/register" || pathname === "/forgot-password") {
+    return null;
+  }
+
   // Automatic authentication detection - manual mode switching removed
 
   return (
     <>
-      {/* Floating Action Button */}
-      {!isChatOpen && (
+      {/* Draggable Floating Circular Bot Launcher */}
+      <div
+        ref={orbContainerRef}
+        className={`fixed z-50 flex items-center select-none touch-none ${
+          orbPos ? "" : "bottom-6 right-6"
+        }`}
+        style={orbPos ? { left: `${orbPos.x}px`, top: `${orbPos.y}px` } : undefined}
+      >
         <button
-          onClick={() => setIsChatOpen(true)}
-          className="fixed bottom-6 right-6 z-40 flex items-center gap-2.5 px-4 py-3 rounded-full bg-maroon-gradient text-white shadow-2xl hover:scale-105 active:scale-95 transition-all group border border-brand-gold/30"
-          aria-label="Open AI Assistant"
+          type="button"
+          onPointerDown={handleOrbPointerDown}
+          onPointerMove={handleOrbPointerMove}
+          onPointerUp={handleOrbPointerEnd}
+          onPointerCancel={handleOrbPointerEnd}
+          onClick={handleOrbClick}
+          className={`group relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-maroon-gradient text-white shadow-[0_8px_28px_rgba(108,0,44,0.45)] flex items-center justify-center ring-[3px] ring-white dark:ring-slate-900 border-2 border-[#6c002c]/80 touch-none ${
+            isDraggingOrb
+              ? "scale-105 cursor-grabbing"
+              : "hover:scale-110 active:scale-95 transition-transform duration-200 cursor-grab"
+          }`}
+          aria-label={isChatOpen ? "Close AI Assistant" : "Open AI Assistant (drag to move)"}
+          title={isChatOpen ? "Close EDL AI Assistant" : "Ask EDL AI Assistant (drag to move)"}
         >
-          <div className="relative">
-            <Bot className="w-6 h-6 text-brand-gold animate-bounce" />
-            <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-emerald-400 rounded-full ring-2 ring-brand-darkMaroon animate-pulse" />
-          </div>
-          <div className="flex flex-col text-left">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-bold leading-tight">
-                {t.chatbot.title}
-              </span>
-              <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded ${
-                chatMode === "customer" 
-                  ? "bg-emerald-500 text-white" 
-                  : "bg-white/20 text-white"
-              }`}>
-                {chatMode === "customer" ? "Customer" : "Guest"}
-              </span>
-            </div>
-            <span className="text-[10px] text-red-200 leading-tight">
-              AI Support Online
-            </span>
-          </div>
-        </button>
-      )}
+          {/* Subtle animated outer glow ring when closed */}
+          {!isChatOpen && !isDraggingOrb && (
+            <span className="absolute -inset-1.5 rounded-full bg-[#6c002c]/25 animate-ping pointer-events-none" />
+          )}
 
-      {/* Slide-over Chatbot Panel */}
+          {isChatOpen ? (
+            <X className="w-6 h-6 text-white relative z-10 transition-transform duration-200 pointer-events-none" />
+          ) : (
+            <div className="relative z-10 w-full h-full rounded-full overflow-hidden flex items-center justify-center p-0.5 pointer-events-none">
+              <img
+                src="/edl-robot-orb.png"
+                alt="EDL AI Assistant"
+                draggable={false}
+                className="w-full h-full object-cover rounded-full select-none pointer-events-none"
+              />
+            </div>
+          )}
+
+          {/* Live Online Status Dot */}
+          {!isChatOpen && (
+            <span className="absolute -top-0.5 -right-0.5 z-20 w-3.5 h-3.5 bg-emerald-400 rounded-full ring-2 ring-white dark:ring-slate-900 pointer-events-none" />
+          )}
+
+          {/* Compact hover label */}
+          {!isChatOpen && !isDraggingOrb && (
+            <span className="pointer-events-none absolute right-[72px] whitespace-nowrap px-3 py-1.5 rounded-full bg-[#6c002c] text-white text-xs font-bold shadow-lg opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-200 border border-brand-gold/40">
+              EDL AI Assistant
+            </span>
+          )}
+        </button>
+      </div>
+
+      {/* Pop-up Chatbot Panel anchored cleanly above the circular bot button */}
       {isChatOpen && (
-        <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 w-[95vw] sm:w-[460px] h-[670px] max-h-[90vh] rounded-3xl bg-white dark:bg-[#161B22] border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-slideUp">
+        <div className="fixed bottom-24 right-4 sm:right-6 z-50 w-[94vw] sm:w-[440px] h-[610px] max-h-[calc(100vh-7.5rem)] rounded-3xl bg-white dark:bg-[#161B22] border border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col overflow-hidden animate-slideUp">
           
           {/* 1. Header with Brand & Mode Switcher */}
           <div className="bg-maroon-gradient text-white p-3.5 flex flex-col gap-2.5 shrink-0 shadow-md">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-white/10 flex items-center justify-center border border-white/20">
-                  <Bot className="w-5 h-5 text-brand-gold" />
+                <div className="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center border border-white/30 overflow-hidden shrink-0">
+                  <img
+                    src="/edl-robot-orb.png"
+                    alt="EDL AI"
+                    className="w-full h-full object-cover"
+                  />
                 </div>
                 <div>
                   <div className="flex items-center gap-1.5">
@@ -442,6 +557,12 @@ export const ChatbotDrawer: React.FC = () => {
                     <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
                       <a
                         href="/login"
+                        onClick={(e) => {
+                          if (pathname === "/login") {
+                            e.preventDefault();
+                            setIsChatOpen(false);
+                          }
+                        }}
                         className="px-4 py-2 rounded-xl bg-maroon-gradient text-white text-xs font-bold flex items-center gap-2 shadow-md hover:opacity-95 transition-all"
                       >
                         <Lock className="w-3.5 h-3.5 text-brand-gold" />
@@ -507,7 +628,7 @@ export const ChatbotDrawer: React.FC = () => {
             <div className="flex items-center justify-between mb-1.5">
               <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-wider flex items-center gap-1">
                 <Sparkles className="w-3 h-3 text-brand-gold" />
-                <span>{chatMode === "guest" ? "Guest Questions" : "Customer Questions"}</span>
+                <span>{effectiveMode === "guest" ? "Guest Questions" : "Customer Questions"}</span>
               </span>
               <span className="text-[10px] text-slate-400">
                 Click chip to test AI
@@ -543,7 +664,7 @@ export const ChatbotDrawer: React.FC = () => {
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
-              placeholder={chatMode === "guest" 
+              placeholder={effectiveMode === "guest" 
                 ? "Ask guest questions (e.g. tariffs, safety, outages)..."
                 : "Ask customer questions (e.g. my bill, complaints, usage)..."
               }
