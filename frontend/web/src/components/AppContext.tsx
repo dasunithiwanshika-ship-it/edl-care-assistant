@@ -67,7 +67,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [bills, setBills] = useState<any[]>([]);
   const [consumptionData, setConsumptionData] = useState<ConsumptionDataPoint[]>(MOCK_CONSUMPTION_DATA);
   const [isChatOpen, setIsChatOpen] = useState(false);
-  const [chatMode, setChatMode] = useState<ChatMode>("customer");
+  const [chatMode, setChatMode] = useState<ChatMode>("guest");
   const [initialChatQuery, setInitialChatQuery] = useState<string | null>(null);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [billModalOpen, setBillModalOpen] = useState(false);
