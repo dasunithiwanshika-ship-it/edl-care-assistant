@@ -4,6 +4,7 @@ Utilizes the current Google Gen AI SDK (`google.genai`) with multilingual prompt
 """
 
 import os
+import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
@@ -32,7 +33,11 @@ class GeminiService:
         self.last_used_model = None
         if self.api_key and GENAI_AVAILABLE:
             try:
-                self.client = genai.Client(api_key=self.api_key)
+                http_opts = types.HttpOptions(
+                    timeout=10_000,
+                    retry_options=types.HttpRetryOptions(attempts=1)
+                )
+                self.client = genai.Client(api_key=self.api_key, http_options=http_opts)
             except Exception as e:
                 print(f"Gemini client initialization warning: {e}")
                 self.client = None
@@ -85,14 +90,25 @@ class GeminiService:
                 "Do NOT fabricate non-existent numbers or policies."
             )
 
-            # Call Gemini (try primary active models)
-            preferred_model = os.getenv("GEMINI_MODEL", "models/gemini-3.6-flash")
+            # Call Gemini (try primary active models within a strict wall-clock budget)
+            preferred_model = os.getenv("GEMINI_MODEL", "models/gemini-2.5-flash")
             candidate_models = []
-            for m in [preferred_model, "models/gemini-3.6-flash", "models/gemini-3.5-flash", "models/gemini-3.1-flash-lite"]:
-                if m not in candidate_models:
+            for m in [
+                preferred_model,
+                "models/gemini-2.5-flash",
+                "models/gemini-2.5-flash-lite",
+                "models/gemini-3.6-flash",
+            ]:
+                if m and m not in candidate_models:
                     candidate_models.append(m)
 
+            started_at = time.monotonic()
+            max_total_seconds = 14.0
+
             for mod in candidate_models:
+                if (time.monotonic() - started_at) >= max_total_seconds:
+                    print("[GeminiService] Time budget exceeded; falling back to local grounded response.")
+                    break
                 try:
                     response = self.client.models.generate_content(
                         model=mod,
@@ -103,7 +119,11 @@ class GeminiService:
                         print(f"[GeminiService] Chat generation succeeded using model: {mod}")
                         return response.text.strip()
                 except Exception as model_err:
-                    print(f"[GeminiService] Model {mod} attempt failed: {model_err}")
+                    err_str = str(model_err)
+                    print(f"[GeminiService] Model {mod} attempt failed: {err_str}")
+                    # Avoid wasting seconds retrying other models when API key/quota is blocked
+                    if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "API_KEY_INVALID" in err_str:
+                        break
                     continue
         except Exception as e:
             print(f"Gemini generation error (falling back to deterministic mock): {e}")
