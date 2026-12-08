@@ -7,11 +7,15 @@ Bcrypt password hashing, and standard signed JWT access tokens with secure cooki
 import os
 import re
 import random
+from datetime import datetime, timezone
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Header, Response, Request
 from pymongo.database import Database
 from backend.app.mongo_db import get_db, clean_doc
-from backend.app.schemas import LoginRequest, RegisterRequest, TokenResponse, CustomerProfile
+from backend.app.schemas import (
+    LoginRequest, RegisterRequest, TokenResponse, CustomerProfile,
+    ResetPasswordRequest, ResetPasswordResponse
+)
 from backend.app.auth import (
     hash_password, verify_password, create_access_token,
     require_authenticated_account, revoke_token, extract_token_from_request
@@ -21,6 +25,57 @@ router = APIRouter(prefix="/api/auth", tags=["Authentication"])
 
 EMAIL_REGEX = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
 SECURE_COOKIE = os.getenv("EDL_COOKIE_SECURE", "false").lower() == "true"
+
+
+def _phone_variants(raw: str):
+    """Generates common Sri Lankan phone formats (+94 / 94 / 0 prefix) for flexible lookup."""
+    variants = {raw}
+    digits = re.sub(r"[\s\-()]+", "", raw)
+    if digits:
+        variants.add(digits)
+    only_digits = re.sub(r"\D", "", raw)
+    if only_digits:
+        variants.add(only_digits)
+        if only_digits.startswith("94") and len(only_digits) == 11:
+            local = "0" + only_digits[2:]
+            variants.add(local)
+            variants.add("+" + only_digits)
+        elif only_digits.startswith("0") and len(only_digits) == 10:
+            intl = "94" + only_digits[1:]
+            variants.add(intl)
+            variants.add("+" + intl)
+    return list(variants)
+
+
+def _find_customer_and_account(db: Database, identifier: str):
+    """Finds a customer and primary account by account number, username, email, or phone."""
+    clean_identifier = identifier.strip()
+    if not clean_identifier:
+        return None, None
+
+    # Normalize optional '#' prefix and spaces on account numbers (e.g. '#0473318999')
+    normalized_acc = re.sub(r"[\s#]+", "", clean_identifier)
+
+    # 1. Direct lookup by account number
+    account = db.accounts.find_one({"account_number": normalized_acc})
+    customer = None
+    if account:
+        customer = db.customers.find_one({"id": account["customer_id"]})
+    else:
+        # 2. Lookup by username, email (case-insensitive), or flexible phone formats
+        escaped_id = re.escape(clean_identifier)
+        or_clauses = [
+            {"username": {"$regex": f"^{escaped_id}$", "$options": "i"}},
+            {"email": {"$regex": f"^{escaped_id}$", "$options": "i"}},
+        ]
+        for phone_var in _phone_variants(clean_identifier):
+            or_clauses.append({"phone": phone_var})
+
+        customer = db.customers.find_one({"$or": or_clauses})
+        if customer:
+            account = db.accounts.find_one({"customer_id": customer["id"]})
+
+    return customer, account
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -35,25 +90,7 @@ def login(req: LoginRequest, response: Response = None, db: Database = Depends(g
     Validates with Bcrypt (with legacy PBKDF2 backward compatibility).
     Returns standard signed JWT and sets an HttpOnly cookie.
     """
-    clean_identifier = req.username.strip()
-
-    # 1. Direct lookup by account number
-    account = db.accounts.find_one({"account_number": clean_identifier})
-    customer = None
-    if account:
-        customer = db.customers.find_one({"id": account["customer_id"]})
-    else:
-        # 2. Lookup by username, email (case-insensitive), or phone
-        escaped_id = re.escape(clean_identifier)
-        customer = db.customers.find_one({
-            "$or": [
-                {"username": {"$regex": f"^{escaped_id}$", "$options": "i"}},
-                {"email": {"$regex": f"^{escaped_id}$", "$options": "i"}},
-                {"phone": clean_identifier}
-            ]
-        })
-        if customer:
-            account = db.accounts.find_one({"customer_id": customer["id"]})
+    customer, account = _find_customer_and_account(db, req.username)
 
     if not customer or not verify_password(customer["hashed_password"], req.password):
         raise HTTPException(
@@ -234,6 +271,74 @@ def register(req: RegisterRequest, response: Response = None, db: Database = Dep
         full_name=new_cust["full_name"],
         account_number=acc_num,
         mode="customer"
+    )
+
+
+@router.post("/reset-password", response_model=ResetPasswordResponse)
+def reset_password(req: ResetPasswordRequest, db: Database = Depends(get_db)):
+    """
+    Allows a customer who forgot their password to update to a new password directly
+    using their Account Number, Username, Email, or Phone Number.
+    Hashes the new password with Bcrypt and revokes existing active session tokens.
+    """
+    clean_identifier = req.identifier.strip()
+    if not clean_identifier:
+        raise HTTPException(
+            status_code=400,
+            detail="Please enter your account number, username, email, or phone number."
+        )
+
+    if not req.new_password or len(req.new_password.strip()) < 6:
+        raise HTTPException(
+            status_code=400,
+            detail="New password must be at least 6 characters long."
+        )
+
+    if req.confirm_password is not None and req.new_password != req.confirm_password:
+        raise HTTPException(
+            status_code=400,
+            detail="Passwords do not match."
+        )
+
+    customer, account = _find_customer_and_account(db, clean_identifier)
+    if not customer:
+        raise HTTPException(
+            status_code=404,
+            detail="No account found matching that account number, username, email, or phone number."
+        )
+
+    now = datetime.now(timezone.utc)
+    new_hashed = hash_password(req.new_password)
+
+    customer_filter = {"_id": customer["_id"]} if "_id" in customer else {"id": customer["id"]}
+    db.customers.update_one(
+        customer_filter,
+        {"$set": {
+            "hashed_password": new_hashed,
+            "password_updated_at": now
+        }}
+    )
+
+    acc_num = account["account_number"] if account else ""
+
+    # Revoke any previously issued session tokens for this customer
+    if hasattr(db, "session_tokens"):
+        revoke_or = []
+        if customer.get("id") is not None:
+            revoke_or.append({"customer_id": customer["id"]})
+        if acc_num:
+            revoke_or.append({"account_number": acc_num})
+        if revoke_or:
+            db.session_tokens.update_many(
+                {"$or": revoke_or, "revoked": False},
+                {"$set": {"revoked": True, "revoked_at": now}}
+            )
+
+    return ResetPasswordResponse(
+        status="SUCCESS",
+        message="Your password has been updated successfully. You can now sign in with your new password.",
+        username=customer.get("username") or customer.get("email") or acc_num,
+        account_number=acc_num
     )
 
 
