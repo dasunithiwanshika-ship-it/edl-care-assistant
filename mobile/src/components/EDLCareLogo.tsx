@@ -66,7 +66,7 @@ export const EDLCareLogo: React.FC<EDLCareLogoProps> = ({
 
     case "badge": {
       // Rounded card / pill with clean white background for banners
-      const w = size ? size * 2.8 : 220;
+      const w = size ? size * 3.1 : 228;
       const h = size || 72;
       return (
         <View style={[styles.badgeContainer, { width: w, height: h }, style]}>
