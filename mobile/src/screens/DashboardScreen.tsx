@@ -104,16 +104,6 @@ export const DashboardScreen: React.FC<DashboardProps> = ({
               </Text>
             </View>
           </View>
-
-          {/* AI Assistant Pill */}
-          <TouchableOpacity
-            style={styles.chatHeaderBtn}
-            activeOpacity={0.8}
-            onPress={() => onNavigate("chatbot")}
-          >
-            <Ionicons name="sparkles" size={14} color="#FFFFFF" style={{ marginRight: 6 }} />
-            <Text style={styles.chatHeaderBtnText}>AI Chat</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Smaller Account Number Row */}
@@ -375,19 +365,6 @@ const styles = StyleSheet.create({
     color: "rgba(255, 255, 255, 0.8)",
     marginBottom: 2,
     fontWeight: "500",
-  },
-  chatHeaderBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 20,
-  },
-  chatHeaderBtnText: {
-    color: "#FFFFFF",
-    fontSize: 12.5,
-    fontWeight: "bold",
   },
   accountInfoRow: {
     flexDirection: "row",
