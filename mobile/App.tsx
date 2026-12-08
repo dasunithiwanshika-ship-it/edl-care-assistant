@@ -3,6 +3,7 @@ import {
   SafeAreaView,
   View,
   Text,
+  Modal,
   StyleSheet,
   TouchableOpacity,
   Alert,
@@ -24,7 +25,9 @@ import { ComplaintsScreen } from "./src/screens/ComplaintsScreen";
 import { SolarScreen } from "./src/screens/SolarScreen";
 import { LoginScreen } from "./src/screens/LoginScreen";
 import { RegisterScreen } from "./src/screens/RegisterScreen";
+import { ForgotPasswordScreen } from "./src/screens/ForgotPasswordScreen";
 import { EDLCareLogo } from "./src/components/EDLCareLogo";
+import { DraggableBotOrb } from "./src/components/DraggableBotOrb";
 import { setSessionExpiredHandler } from "./src/services/api";
 import {
   saveAuthToken,
@@ -36,10 +39,20 @@ import {
 
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState<string>("dashboard");
+  const [isChatPopupOpen, setIsChatPopupOpen] = useState<boolean>(false);
   const [token, setToken] = useState<string | undefined>(undefined);
   const [accountNumber, setAccountNumber] = useState<string>("0412345678");
   const [isGuest, setIsGuest] = useState<boolean>(true);
   const [isReady, setIsReady] = useState<boolean>(false);
+
+  const handleNavigate = (screen: string) => {
+    if (screen === "chatbot") {
+      setIsChatPopupOpen(true);
+      return;
+    }
+    setIsChatPopupOpen(false);
+    setCurrentScreen(screen);
+  };
 
   // Restore saved session from SecureStore on startup
   useEffect(() => {
@@ -143,12 +156,13 @@ export default function App() {
           <LoginScreen
             onLoginSuccess={handleLoginSuccess}
             onNavigateToRegister={() => setCurrentScreen("register")}
-            onContinueAsGuest={handleContinueAsGuest}
-            onOpenGuestChat={() => {
-              setIsGuest(true);
-              setToken(undefined);
-              setCurrentScreen("chatbot");
-            }}
+            onNavigateToForgotPassword={() => setCurrentScreen("forgot-password")}
+          />
+        );
+      case "forgot-password":
+        return (
+          <ForgotPasswordScreen
+            onNavigateToLogin={() => setCurrentScreen("login")}
           />
         );
       case "register":
@@ -162,7 +176,7 @@ export default function App() {
       case "dashboard":
         return (
           <DashboardScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             token={token}
             isGuest={isGuest}
             accountNumber={accountNumber}
@@ -171,7 +185,7 @@ export default function App() {
       case "chatbot":
         return (
           <ChatbotScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             accountNumber={accountNumber}
             token={token}
             isGuest={isGuest}
@@ -179,7 +193,7 @@ export default function App() {
           />
         );
       case "outages":
-        return <OutageMapScreen onNavigate={setCurrentScreen} />;
+        return <OutageMapScreen onNavigate={handleNavigate} />;
       case "bill-details":
         if (isGuest || !token) {
           return renderProtectedPrompt(
@@ -190,7 +204,7 @@ export default function App() {
         }
         return (
           <BillDetailsScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             token={token}
             accountNumber={accountNumber}
           />
@@ -205,7 +219,7 @@ export default function App() {
         }
         return (
           <ConsumptionScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             token={token}
             accountNumber={accountNumber}
           />
@@ -213,7 +227,7 @@ export default function App() {
       case "complaints":
         return (
           <ComplaintsScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             accountNumber={accountNumber}
             token={token}
             isGuest={isGuest}
@@ -222,14 +236,14 @@ export default function App() {
       case "solar":
         return (
           <SolarScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             accountNumber={accountNumber}
           />
         );
       default:
         return (
           <DashboardScreen
-            onNavigate={setCurrentScreen}
+            onNavigate={handleNavigate}
             token={token}
             isGuest={isGuest}
             accountNumber={accountNumber}
@@ -257,8 +271,8 @@ export default function App() {
       <StatusBar style="light" />
       <View style={styles.container}>{renderScreen()}</View>
 
-      {/* Global Bottom Tab Bar (hidden during login, registration or chatbot) */}
-      {currentScreen !== "login" && currentScreen !== "register" && currentScreen !== "chatbot" && (
+      {/* Global Bottom Tab Bar (hidden during login, registration, password reset or chatbot) */}
+      {currentScreen !== "login" && currentScreen !== "register" && currentScreen !== "forgot-password" && currentScreen !== "chatbot" && (
         <View style={styles.bottomBar}>
           <TouchableOpacity
             style={styles.tabItem}
@@ -288,16 +302,6 @@ export default function App() {
             <Text style={[styles.tabLabel, currentScreen === "outages" && styles.tabLabelActive]}>
               Outages
             </Text>
-          </TouchableOpacity>
-
-          {/* Center Raised Chat Assistant Bubble */}
-          <TouchableOpacity
-            style={styles.centerChatBubble}
-            activeOpacity={0.85}
-            onPress={() => setCurrentScreen("chatbot")}
-          >
-            <Ionicons name="chatbubbles" size={24} color="#FFFFFF" />
-            <Text style={styles.centerChatLabel}>AI Chat</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
@@ -331,6 +335,49 @@ export default function App() {
           </TouchableOpacity>
         </View>
       )}
+      {/* Draggable Floating Circular Bot Orb Button on Home, Portal & Sign In Pages */}
+      <DraggableBotOrb
+        visible={
+          currentScreen !== "register" &&
+          currentScreen !== "forgot-password" &&
+          currentScreen !== "chatbot" &&
+          !isChatPopupOpen
+        }
+        hasBottomBar={currentScreen !== "login"}
+        onPress={() => setIsChatPopupOpen(true)}
+      />
+
+      {/* Slide-up AI Bot Pop-up Modal */}
+      <Modal
+        visible={isChatPopupOpen}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setIsChatPopupOpen(false)}
+      >
+        <View style={styles.chatPopupBackdrop}>
+          <TouchableOpacity
+            style={styles.chatPopupDismissArea}
+            activeOpacity={1}
+            onPress={() => setIsChatPopupOpen(false)}
+          />
+          <View style={styles.chatPopupSheet}>
+            <ChatbotScreen
+              isPopup
+              onClose={() => setIsChatPopupOpen(false)}
+              onNavigate={(screen) => {
+                setIsChatPopupOpen(false);
+                if (screen !== "dashboard") {
+                  setCurrentScreen(screen);
+                }
+              }}
+              accountNumber={accountNumber}
+              token={token}
+              isGuest={isGuest}
+              initialMode={!isGuest && Boolean(token) ? "customer" : "guest"}
+            />
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -376,29 +423,6 @@ const styles = StyleSheet.create({
   tabLabelActive: {
     color: "#650B24",
     fontWeight: "700",
-  },
-  centerChatBubble: {
-    backgroundColor: "#650B24",
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: -22,
-    elevation: 8,
-    shadowColor: "#650B24",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
-    borderWidth: 2,
-    borderColor: "rgba(255, 255, 255, 0.25)",
-  },
-  centerChatLabel: {
-    color: "#FFFFFF",
-    fontSize: 8,
-    fontWeight: "bold",
-    marginTop: 1,
-    letterSpacing: 0.3,
   },
   protectedPromptContainer: {
     flex: 1,
@@ -487,5 +511,26 @@ const styles = StyleSheet.create({
     color: "#64748B",
     fontSize: 12.5,
     fontWeight: "600",
+  },
+  chatPopupBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.48)",
+    justifyContent: "flex-end",
+  },
+  chatPopupDismissArea: {
+    height: Platform.OS === "ios" ? 68 : 48,
+    width: "100%",
+  },
+  chatPopupSheet: {
+    flex: 1,
+    backgroundColor: "#F4F4F7",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: "hidden",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: -6 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 20,
   },
 });
