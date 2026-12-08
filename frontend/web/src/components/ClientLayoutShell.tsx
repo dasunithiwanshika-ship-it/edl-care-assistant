@@ -11,8 +11,8 @@ export const ClientLayoutShell: React.FC<{ children: React.ReactNode }> = ({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const pathname = usePathname();
 
-  // If on login page, render full screen without dashboard shell
-  if (pathname === "/login") {
+  // If on login or forgot-password page, render full screen without dashboard shell
+  if (pathname === "/login" || pathname === "/forgot-password") {
     return <main className="min-h-screen">{children}</main>;
   }
 
