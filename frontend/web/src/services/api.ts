@@ -112,6 +112,36 @@ class ApiClient {
     return data;
   }
 
+  public async resetPassword(
+    identifier: string,
+    newPassword: string,
+    confirmPassword?: string
+  ): Promise<{
+    status: string;
+    message: string;
+    username: string;
+    account_number: string;
+  }> {
+    const res = await fetch(`${API_BASE_URL}/api/auth/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        identifier: identifier.trim(),
+        new_password: newPassword,
+        confirm_password: confirmPassword ?? newPassword,
+      }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({ detail: "Password reset failed" }));
+      let errorMsg = err.detail;
+      if (Array.isArray(err.detail)) {
+        errorMsg = err.detail.map((e: any) => e.msg || e.message).join(", ");
+      }
+      throw new Error(errorMsg || "Unable to update password. Please verify your details.");
+    }
+    return res.json();
+  }
+
   public logout(): void {
     this.setToken(null);
   }
