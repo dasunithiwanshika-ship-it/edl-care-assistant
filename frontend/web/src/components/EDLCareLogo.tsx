@@ -22,7 +22,7 @@ export const EDLCareLogo: React.FC<EDLCareLogoProps> = ({
       <img
         src="/edlcare-logo.png"
         alt="EDLCare - Electricity Distribution Lanka (Pvt) Ltd"
-        className={`${heightClasses[size]} w-auto object-contain dark:bg-white/95 dark:p-1.5 dark:rounded-xl`}
+        className={`${heightClasses[size]} w-auto object-contain dark:bg-white/95 dark:px-3 dark:py-2 dark:rounded-xl`}
       />
     </div>
   );
