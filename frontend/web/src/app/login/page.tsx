@@ -22,8 +22,8 @@ import { useApp } from "@/components/AppContext";
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useApp();
-  const [username, setUsername] = useState("0412345678");
-  const [password, setPassword] = useState("demo123");
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -127,7 +127,7 @@ export default function LoginPage() {
         <div className="w-full max-w-sm my-auto space-y-6">
           {/* Logo & Welcome Header */}
           <div className="text-center space-y-2">
-            <EDLCareLogo size="md" showSubtitle={true} />
+            <EDLCareLogo size="lg" showSubtitle={true} className="justify-center" />
             <h2 className="text-base sm:text-lg font-bold text-[#6c002c] dark:text-[#f87171] pt-1">
               Welcome to EDLCare
             </h2>
@@ -155,7 +155,7 @@ export default function LoginPage() {
                   type="text"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="0757800822"
+                  placeholder="Enter username, email or mobile"
                   required
                   className="w-full px-3.5 py-2.5 rounded-xl border border-blue-200 dark:border-slate-700 bg-[#f0f5ff] dark:bg-slate-900 text-slate-900 dark:text-white font-medium focus:outline-none focus:ring-2 focus:ring-[#6c002c]"
                 />
@@ -172,6 +172,7 @@ export default function LoginPage() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
                     required
                     className="w-full px-3.5 py-2.5 rounded-xl border border-blue-200 dark:border-slate-700 bg-[#f0f5ff] dark:bg-slate-900 text-slate-900 dark:text-white font-medium pr-10 focus:outline-none focus:ring-2 focus:ring-[#6c002c]"
                   />
@@ -191,39 +192,6 @@ export default function LoginPage() {
                   {errorMessage}
                 </div>
               )}
-
-              {/* Quick Demo Credentials Selector */}
-              <div className="pt-1">
-                <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1.5">
-                  Fast Demo Logins (Click to autofill):
-                </span>
-                <div className="grid grid-cols-3 gap-1.5 text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => { setUsername("0412345678"); setPassword("demo123"); }}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-[#6c002c] text-left"
-                  >
-                    <span className="font-bold block text-slate-800 dark:text-slate-200">Low Usage</span>
-                    <span className="text-slate-500">0412345678</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setUsername("0723456789"); setPassword("demo123"); }}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-[#6c002c] text-left"
-                  >
-                    <span className="font-bold block text-slate-800 dark:text-slate-200">High Usage</span>
-                    <span className="text-slate-500">0723456789</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => { setUsername("0134567890"); setPassword("demo123"); }}
-                    className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-[#6c002c] text-left"
-                  >
-                    <span className="font-bold block text-slate-800 dark:text-slate-200">Solar PV</span>
-                    <span className="text-slate-500">0134567890</span>
-                  </button>
-                </div>
-              </div>
 
               {/* Button Row matching Screenshot 1 */}
               <div className="flex items-center gap-2.5 pt-2">
@@ -245,6 +213,21 @@ export default function LoginPage() {
                 </Link>
               </div>
 
+              {/* Single Quick Test Dummy Autofill */}
+              <div className="flex justify-center pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUsername("0412345678");
+                    setPassword("demo123");
+                    setErrorMessage(null);
+                  }}
+                  className="px-3.5 py-1.5 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-[#6c002c] hover:text-[#6c002c] dark:hover:text-[#f87171] text-[11px] font-semibold text-slate-500 dark:text-slate-400 transition-colors cursor-pointer"
+                >
+                  Test Dummy
+                </button>
+              </div>
+
               {/* Create an account link */}
               <div className="text-center pt-2 border-t border-slate-100 dark:border-slate-800/60">
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -261,14 +244,13 @@ export default function LoginPage() {
 
               {/* Forgot password link */}
               <div className="text-center pt-0.5">
-                <button
-                  type="button"
-                  onClick={() => alert("Password Reset Instructions (Demo)")}
+                <Link
+                  href="/forgot-password"
                   className="text-xs text-slate-500 dark:text-slate-400 hover:text-[#6c002c] dark:hover:text-[#f87171] hover:underline inline-flex items-center gap-1"
                 >
                   <HelpCircle className="w-3.5 h-3.5" />
                   <span>Forgot your password?</span>
-                </button>
+                </Link>
               </div>
             </form>
           </div>
