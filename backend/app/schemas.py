@@ -41,6 +41,17 @@ class TokenResponse(BaseModel):
     account_number: str
     mode: str = "customer"
 
+class ResetPasswordRequest(BaseModel):
+    identifier: str = Field(..., min_length=1, description="Account number, username, email, or phone number")
+    new_password: str = Field(..., min_length=6, description="New password (minimum 6 characters)")
+    confirm_password: Optional[str] = Field(None, description="Optional password confirmation")
+
+class ResetPasswordResponse(BaseModel):
+    status: str = "SUCCESS"
+    message: str
+    username: str
+    account_number: str
+
 class CustomerProfile(BaseModel):
     id: int
     username: str
