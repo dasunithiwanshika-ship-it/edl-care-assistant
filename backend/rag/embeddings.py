@@ -25,6 +25,7 @@ except ImportError:
 
 try:
     from google import genai
+    from google.genai import types
     GENAI_AVAILABLE = True
 except ImportError:
     GENAI_AVAILABLE = False
@@ -89,7 +90,11 @@ def _get_genai_client():
         api_key = os.getenv("GEMINI_API_KEY", "")
         if api_key:
             try:
-                _genai_client = genai.Client(api_key=api_key)
+                http_opts = types.HttpOptions(
+                    timeout=5_000,
+                    retry_options=types.HttpRetryOptions(attempts=1)
+                )
+                _genai_client = genai.Client(api_key=api_key, http_options=http_opts)
             except Exception:
                 _genai_client = None
     return _genai_client
