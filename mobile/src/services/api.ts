@@ -203,6 +203,48 @@ export async function registerApi(payload: RegisterPayload): Promise<AuthRespons
   throw new Error(errorMsg || "Registration failed. Please verify your details.");
 }
 
+export interface ResetPasswordResponse {
+  status: string;
+  message: string;
+  username: string;
+  account_number: string;
+}
+
+/**
+ * Reset / update password using account number, username, email, or phone
+ */
+export async function resetPasswordApi(
+  identifier: string,
+  newPassword: string,
+  confirmPassword?: string
+): Promise<ResetPasswordResponse> {
+  const baseUrl = getApiBaseUrl();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/auth/reset-password`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        identifier: identifier.trim(),
+        new_password: newPassword,
+        confirm_password: confirmPassword ?? newPassword,
+      }),
+    },
+    15000
+  );
+
+  if (res.ok) {
+    return await res.json();
+  }
+
+  const errData = await res.json().catch(() => ({}));
+  let errorMsg = errData.detail;
+  if (Array.isArray(errData.detail)) {
+    errorMsg = errData.detail.map((e: any) => e.msg || e.message).join(", ");
+  }
+  throw new Error(errorMsg || "Unable to update password. Please verify your details.");
+}
+
 /**
  * Customer profile
  */
