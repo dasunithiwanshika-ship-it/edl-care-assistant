@@ -19,6 +19,8 @@ import { EDLCareLogo } from "../components/EDLCareLogo";
 
 interface ChatbotScreenProps {
   onNavigate: (screen: string) => void;
+  onClose?: () => void;
+  isPopup?: boolean;
   accountNumber?: string;
   token?: string;
   isGuest?: boolean;
@@ -127,6 +129,8 @@ const FormattedChatMessage: React.FC<{ text: string; isUser: boolean }> = ({ tex
 
 export const ChatbotScreen: React.FC<ChatbotScreenProps> = ({
   onNavigate,
+  onClose,
+  isPopup = false,
   accountNumber = "0412345678",
   token,
   isGuest = true,
@@ -230,26 +234,38 @@ export const ChatbotScreen: React.FC<ChatbotScreenProps> = ({
       <StatusBar style="light" />
 
       {/* Top Rounded Header Container */}
-      <View style={styles.header}>
+      <View style={[styles.header, isPopup && { paddingTop: 12 }]}>
+        {isPopup && (
+          <View
+            style={{
+              width: 40,
+              height: 4,
+              borderRadius: 2,
+              backgroundColor: "rgba(255,255,255,0.35)",
+              alignSelf: "center",
+              marginBottom: 10,
+            }}
+          />
+        )}
         {/* Navigation Bar Row */}
         <View style={styles.navRow}>
-          {/* Back Button */}
+          {/* Back / Close Button */}
           <TouchableOpacity
             style={styles.backBtn}
             activeOpacity={0.7}
-            onPress={() => onNavigate("dashboard")}
+            onPress={() => (isPopup && onClose ? onClose() : onNavigate("dashboard"))}
           >
-            <Ionicons name="arrow-back" size={26} color="#FFFFFF" />
+            <Ionicons name={isPopup ? "chevron-down" : "arrow-back"} size={26} color="#FFFFFF" />
           </TouchableOpacity>
 
-          {/* Grid Button Pill */}
+          {/* Close / Grid Button Pill */}
           <TouchableOpacity
             style={styles.gridPill}
             activeOpacity={0.8}
-            onPress={() => onNavigate("dashboard")}
+            onPress={() => (isPopup && onClose ? onClose() : onNavigate("dashboard"))}
           >
-            <Ionicons name="grid" size={16} color="#FFFFFF" />
-            <Text style={styles.gridPillText}>Grid</Text>
+            <Ionicons name={isPopup ? "close" : "grid"} size={16} color="#FFFFFF" />
+            <Text style={styles.gridPillText}>{isPopup ? "Close" : "Grid"}</Text>
           </TouchableOpacity>
         </View>
 
